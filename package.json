@@ -1,0 +1,65 @@
+{
+  "name": "dsh-agent-router",
+  "version": "0.7.4",
+  "description": "Workspace-aware Gemini/Codex dual-router for DeepSeek Harness with parallel delegation, diagnostics, and a Web panel.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CAI-MH/dsh-agent-router.git"
+  },
+  "homepage": "https://github.com/CAI-MH/dsh-agent-router#readme",
+  "bugs": {
+    "url": "https://github.com/CAI-MH/dsh-agent-router/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "agent-router",
+    "gemini",
+    "codex"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "engine.js",
+    "workspace-store.js",
+    "diagnostics.js",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "scripts": {
+    "test": "node test-client.mjs && node test-panel.mjs && node test-catalog.mjs && node test-routing.mjs && node test.mjs",
+    "test:live": "node test-live.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "react": "18.2.0",
+    "react-test-renderer": "18.2.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

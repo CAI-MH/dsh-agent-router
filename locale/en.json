@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent auto router",
+    "description": "Enable Gemini and Codex together with independent model and effort settings, a primary route and parallel delegation per workspace."
+  }
+}

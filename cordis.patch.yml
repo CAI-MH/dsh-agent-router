@@ -1,0 +1,11 @@
+# dsh-agent-router bundle patch：插入按工作区配置的 Gemini/Codex 自动路由插件行。
+- insert:
+    - id: gemini-autorouter
+      name: 'dsh-agent-router'
+      config:
+        autoRoute: false
+        model: 'gemini-3.8-flash'
+        effort: 'low'
+        codexModel: 'gpt-6-luna'
+        codexEffort: 'medium'
+        timeoutMs: 180000
