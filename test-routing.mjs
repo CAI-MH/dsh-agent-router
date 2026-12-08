@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createCatalogReader, redact } from './engine.js'
 import { classifyFailure, publicRunRecord } from './diagnostics.js'
+import { createQuotaReader } from './quota.js'
 
 const cwd = '/workspace-route-priority-test'
 const savedV3 = () => ({
@@ -68,6 +69,9 @@ const dependencies = {
   classifyFailure,
   publicRunRecord,
   openWorkspaceStore: async () => store,
+  createQuotaReader,
+  readGeminiQuota: async () => ({ provider: 'gemini', ok: true, buckets: [] }),
+  readCodexQuota: async () => ({ provider: 'codex', ok: true, buckets: [] }),
 }
 
 // 与真实 defineTool 联跑时同时验证工具 schema；默认使用轻量 mock，不发起任何外部模型调用。
@@ -86,6 +90,7 @@ try {
     } = globalThis.__geminiRouterPriorityDeps`)
     .replace("import { openWorkspaceStore } from './workspace-store.js'", 'const { openWorkspaceStore } = globalThis.__geminiRouterPriorityDeps')
     .replace("import { classifyFailure, publicRunRecord } from './diagnostics.js'", 'const { classifyFailure, publicRunRecord } = globalThis.__geminiRouterPriorityDeps')
+    .replace(/import \{[\s\S]*?\} from '\.\/quota\.js'/, 'const { createQuotaReader, readCodexQuota, readGeminiQuota } = globalThis.__geminiRouterPriorityDeps')
   const plugin = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 
   const tools = new Map()
@@ -191,7 +196,8 @@ try {
   assert.match(prompt, /始终使用当前工作区保存的主执行器、模型和推理强度/)
   assert.match(prompt, /不要按任务类型.*隐式更换执行器、模型或强度/)
   assert.match(prompt, /complexity 仅是任务复杂度标注，不改变任何路由配置/)
-  assert.match(prompt, /资料索引、事实衔接、用户授权范围内的平台操作、结果整合与实际验收/)
+  assert.match(prompt, /资料索引、事实衔接、用户授权范围内的平台操作、同步版本与版本一致性核验、结果整合与实际验收/)
+  assert.match(prompt, /涉及同步版本或版本一致性处理时，由 DSH 主模型直接执行，不委派外部执行器/)
   assert.match(prompt, /默认轻量派发：提供原始目标、必要资料路径、不可修改范围和预期交付物即可/)
   assert.match(prompt, /不替执行器预设写作、分析或实现步骤/)
   assert.match(prompt, /仅在用户明确要求双模型对照、多路独立复核或多路拆分子任务时/)

@@ -13,6 +13,9 @@ window.__ModuleLoader__.load({
       routeShort: '路由', recordsShort: '诊断', closePanel: '关闭', retry: '重试', executor: '执行器',
       workspace: '当前工作区', primary: '主执行器', model: '模型', effort: '推理强度',
       autoRoute: '自动委派', autoHint: '普通任务走主执行器；需要对照、复核或拆分时可并行调用多个已启用执行器。',
+      subagentRoute: '允许子 Agent 调用外部执行器', subagentOn: '已开启', subagentOff: '已关闭',
+      subagentHint: '默认关闭，仅当前工作区生效。子 Agent 默认使用主执行器；选择其他执行器时沿用其工作区模型和强度，不可修改/覆盖配置或运行诊断测试/修复。独立于主 Agent 自动委派。',
+      saving: '保存中…', savedNow: '已保存', saveFailed: '保存失败',
       saved: '每一路都按当前工作区独立保存', unavailable: 'CLI 不可用', defaultEffort: '模型默认',
       noModels: '未读取到模型目录', gemini: 'Gemini · Antigravity', codex: 'Codex CLI',
       ready: 'CLI 就绪', close: '收起设置', enabled: '已启用', disabled: '已停用',
@@ -22,12 +25,22 @@ window.__ModuleLoader__.load({
       records: '记录/诊断', refreshRuns: '刷新记录', noRuns: '当前工作区暂无调用记录',
       diagnose: '运行诊断', liveTest: '实际测试', repair: '修复模型配置', running: '执行中…',
       recentRuns: '最近调用', diagnosticResult: '诊断结果', healthy: '未发现问题', issuesFound: '诊断发现问题', testPassed: '实际测试通过',
+      quotaTitle: '账户额度', quotaLoading: '读取额度中…', quotaRefresh: '刷新', quotaRefreshing: '刷新中…',
+      quotaRefreshAll: '刷新额度', quotaFailed: '额度读取失败', quotaUnavailable: '暂无额度数据',
+      quotaRemaining: '剩余', quotaReset: '重置', quotaResetSoon: '即将重置',
+      quotaUnlimited: '无限制额度', quotaRestricted: '普通额度已受限',
+      quotaWindow5h: '5小时', quotaWindowWeekly: '周额度', quotaWindow24h: '24小时', quotaUpdated: '更新于',
+      quotaResetExpired: '重置时间已过，请刷新', quotaResetPrefix: '', quotaResetIn: '', quotaResetAfter: '后重置',
+      quotaMinutes: '分钟', quotaHours: '小时', quotaDays: '天', quotaUnitSeparator: '', quotaDurationSeparator: '',
     }
     const EN = {
       label: 'AI routing', on: 'Auto', off: 'Manual', loading: 'Loading', settings: 'Multi-route settings',
       routeShort: 'Route', recordsShort: 'Runs', closePanel: 'Close', retry: 'Retry', executor: 'Executor',
       workspace: 'Workspace', primary: 'Primary executor', model: 'Model', effort: 'Reasoning effort',
       autoRoute: 'Automatic delegation', autoHint: 'Use the primary executor for ordinary tasks and multiple enabled executors for comparisons or split work.',
+      subagentRoute: 'Allow subagents to use external executors', subagentOn: 'Enabled', subagentOff: 'Disabled',
+      subagentHint: 'Off by default and scoped to this workspace. Subagents use the primary executor by default; another executor uses its saved workspace model and effort. They cannot modify or override settings or run diagnostic test/repair. Independent of main auto-delegation.',
+      saving: 'Saving…', savedNow: 'Saved', saveFailed: 'Save failed',
       saved: 'Each route is saved independently for this workspace', unavailable: 'CLI unavailable', defaultEffort: 'Model default',
       noModels: 'No model catalog available', gemini: 'Gemini · Antigravity', codex: 'Codex CLI',
       ready: 'CLI ready', close: 'Hide settings', enabled: 'Enabled', disabled: 'Disabled',
@@ -37,6 +50,13 @@ window.__ModuleLoader__.load({
       records: 'Runs / diagnostics', refreshRuns: 'Refresh runs', noRuns: 'No calls recorded for this workspace',
       diagnose: 'Run diagnostics', liveTest: 'Live test', repair: 'Repair model config', running: 'Working…',
       recentRuns: 'Recent calls', diagnosticResult: 'Diagnostic result', healthy: 'No issues found', issuesFound: 'Issues found', testPassed: 'Live test passed',
+      quotaTitle: 'Account quota', quotaLoading: 'Loading quota…', quotaRefresh: 'Refresh', quotaRefreshing: 'Refreshing…',
+      quotaRefreshAll: 'Refresh quota', quotaFailed: 'Quota unavailable', quotaUnavailable: 'No quota data',
+      quotaRemaining: 'left', quotaReset: 'Resets', quotaResetSoon: 'Resetting soon',
+      quotaUnlimited: 'Unlimited', quotaRestricted: 'Ordinary usage restricted',
+      quotaWindow5h: '5h', quotaWindowWeekly: 'Weekly', quotaWindow24h: '24h', quotaUpdated: 'Updated',
+      quotaResetExpired: 'Reset time passed; refresh', quotaResetPrefix: 'Resets', quotaResetIn: ' in ', quotaResetAfter: '',
+      quotaMinutes: 'min', quotaHours: 'h', quotaDays: 'd', quotaUnitSeparator: '', quotaDurationSeparator: ' ',
     }
     const CSS =
       '.gar-wrap{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary);flex-shrink:0}' +
@@ -57,7 +77,7 @@ window.__ModuleLoader__.load({
       '.gar-detail-button,.gar-action,.gar-close{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer}' +
       '.gar-detail-button:hover,.gar-action:hover,.gar-close:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}' +
       '.gar-action.primary{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary);cursor:default}' +
-      '.gar-popover{position:fixed;z-index:1200;box-sizing:border-box;max-width:calc(100vw - 24px);padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-secondary);font-size:12px;box-shadow:0 10px 30px rgba(0,0,0,.24);display:flex;flex-direction:column;gap:9px;overflow:auto}' +
+      '.gar-popover{position:fixed;z-index:1200;box-sizing:border-box;max-width:calc(100vw - 24px);padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-overlay,var(--dsw-alias-bg-layer-1));color:var(--dsw-alias-label-secondary);font-size:12px;box-shadow:0 10px 30px color-mix(in srgb,var(--dsw-alias-label-primary) 24%,transparent);display:flex;flex-direction:column;gap:9px;overflow:auto}' +
       '.gar-popover-head{display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--dsw-alias-border-l1)}' +
       '.gar-popover-title{color:var(--dsw-alias-label-primary);font-weight:600;font-size:13px}' +
       '.gar-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}' +
@@ -73,6 +93,10 @@ window.__ModuleLoader__.load({
       '.gar-select{box-sizing:border-box;width:100%;height:30px;padding:0 7px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;text-overflow:ellipsis}' +
       '.gar-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-tertiary)}' +
       '.gar-hint{font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}' +
+      '.gar-subagent{padding:8px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);display:flex;flex-direction:column;gap:4px}' +
+      '.gar-subagent.on{border-color:var(--dsw-alias-brand-primary)}' +
+      '.gar-subagent-head{display:flex;align-items:center;gap:8px}' +
+      '.gar-subagent-title{color:var(--dsw-alias-label-primary);font-weight:500}' +
       '.gar-status{color:var(--dsw-alias-state-success-primary)}' +
       '.gar-error{color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:1.45;overflow-wrap:anywhere}' +
       '.gar-boundary{display:inline-flex;align-items:center;gap:6px;padding:2px 6px;border:1px solid var(--dsw-alias-state-error-primary);border-radius:6px;font-size:11px}' +
@@ -83,6 +107,24 @@ window.__ModuleLoader__.load({
       '.gar-run-meta{font-size:10px;color:var(--dsw-alias-label-tertiary)}' +
       '.gar-run-error{font-size:11px;color:var(--dsw-alias-state-error-primary);white-space:pre-wrap;overflow-wrap:anywhere}' +
       '.gar-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}' +
+      '.gar-quota{padding-top:7px;border-top:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;gap:6px}' +
+      '.gar-quota-head{display:flex;align-items:center;gap:5px;min-width:0}' +
+      '.gar-quota-title{font-size:11px;font-weight:500;color:var(--dsw-alias-label-secondary)}' +
+      '.gar-quota-badge{font-size:10px;padding:1px 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-tertiary);text-transform:uppercase}' +
+      '.gar-quota-refresh{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:5px;padding:1px 8px;min-height:24px;font:inherit;font-size:11px;line-height:1.5;cursor:pointer}' +
+      '.gar-quota-refresh:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}' +
+      '.gar-quota-refresh:disabled{opacity:.5;cursor:default}' +
+      '.gar-quota-list{display:flex;flex-direction:column;gap:5px}' +
+      '.gar-quota-item{display:flex;flex-direction:column;gap:3px}' +
+      '.gar-quota-row{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:11px}' +
+      '.gar-quota-window{color:var(--dsw-alias-label-primary);font-weight:500}' +
+      '.gar-quota-value{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);font-weight:500}' +
+      '.gar-quota-value.low{color:var(--dsw-alias-state-error-primary)}' +
+      '.gar-quota-bar{height:4px;border-radius:999px;background:var(--dsw-alias-border-l1);overflow:hidden}' +
+      '.gar-quota-fill{height:100%;border-radius:999px;background:var(--dsw-alias-brand-primary);transition:width .2s ease}' +
+      '.gar-quota-fill.low{background:var(--dsw-alias-state-error-primary)}' +
+      '.gar-quota-meta{font-size:11px;color:var(--dsw-alias-label-tertiary)}' +
+      '.gar-quota-error{max-height:72px;overflow:auto}' +
       '@media(max-width:560px){.gar-providers{grid-template-columns:1fr}}'
 
     async function rpc(path, body) {
@@ -191,7 +233,113 @@ window.__ModuleLoader__.load({
       return options
     }
 
-    function ProviderCard({ provider, config, models, available, primary, busy, catalogError, t, onSave }) {
+    function pad2(value) {
+      return String(value).padStart(2, '0')
+    }
+
+    function formatQuotaWindow(windowKey, t) {
+      const key = String(windowKey || '').toLowerCase()
+      if (key === '5h') return t('quotaWindow5h')
+      if (key === 'weekly') return t('quotaWindowWeekly')
+      if (key === '24h') return t('quotaWindow24h')
+      return String(windowKey || '')
+    }
+
+    function formatQuotaReset(iso, t, nowMs) {
+      if (typeof iso !== 'string' || !iso) return ''
+      const ts = Date.parse(iso)
+      if (!Number.isFinite(ts) || ts <= 0) return ''
+      const now = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now()
+      const date = new Date(ts)
+      const clock = `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+      const diffMs = ts - now
+      if (diffMs <= 0) return `${t('quotaResetExpired')} · ${clock}`
+      if (diffMs <= 60000) return `${t('quotaResetSoon')} · ${clock}`
+      const totalMins = Math.ceil(diffMs / 60000)
+      const unitSeparator = t('quotaUnitSeparator')
+      const durationSeparator = t('quotaDurationSeparator')
+      const minute = value => `${value}${unitSeparator}${t('quotaMinutes')}`
+      const hour = value => `${value}${unitSeparator}${t('quotaHours')}`
+      const day = value => `${value}${unitSeparator}${t('quotaDays')}`
+      let rel
+      if (totalMins < 60) {
+        rel = minute(totalMins)
+      } else if (totalMins < 1440) {
+        const hours = Math.floor(totalMins / 60)
+        const mins = totalMins % 60
+        rel = mins > 0 ? `${hour(hours)}${durationSeparator}${minute(mins)}` : hour(hours)
+      } else {
+        const days = Math.floor(totalMins / 1440)
+        const hours = Math.floor((totalMins % 1440) / 60)
+        rel = hours > 0 ? `${day(days)}${durationSeparator}${hour(hours)}` : day(days)
+      }
+      return `${t('quotaResetPrefix')}${t('quotaResetIn')}${rel}${t('quotaResetAfter')} · ${clock}`
+    }
+
+    function formatFetchedClock(iso) {
+      if (typeof iso !== 'string' || !iso) return ''
+      const ts = Date.parse(iso)
+      if (!Number.isFinite(ts) || ts <= 0) return ''
+      const date = new Date(ts)
+      return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
+    }
+
+    function QuotaSection({ provider, quota, loading, available, t, onRefresh }) {
+      const buckets = Array.isArray(quota?.buckets) ? quota.buckets : []
+      const updatedClock = formatFetchedClock(quota?.fetchedAt)
+      let body
+      if (loading && !quota) {
+        body = h('div', { className: 'gar-quota-meta', key: 'loading', 'data-testid': `gemini-autorouter-${provider}-quota-loading` }, t('quotaLoading'))
+      } else if (quota && quota.ok === false) {
+        body = h('div', { className: 'gar-error gar-quota-error', role: 'alert', key: 'error', 'data-testid': `gemini-autorouter-${provider}-quota-error`, title: quota.error || '' }, `${t('quotaFailed')}${quota.error ? `: ${quota.error}` : ''}`)
+      } else if (quota && quota.ok === true) {
+        body = h('div', { className: 'gar-quota-list', key: 'list' }, [
+          buckets.length > 0
+            ? buckets.map(bucket => {
+                const pct = Math.max(0, Math.min(100, Math.round(Number(bucket.remainingPercent))))
+                const low = pct <= 20
+                const resetText = formatQuotaReset(bucket.resetAt, t)
+                return h('div', { className: 'gar-quota-item', key: bucket.id || bucket.window, 'data-testid': `gemini-autorouter-${provider}-quota-bucket-${bucket.window}` }, [
+                  h('div', { className: 'gar-quota-row', key: 'row' }, [
+                    h('span', { className: 'gar-quota-window', key: 'win' }, formatQuotaWindow(bucket.window, t)),
+                    h('span', { className: 'gar-quota-value' + (low ? ' low' : ''), key: 'pct' }, `${t('quotaRemaining')} ${pct}%`),
+                  ]),
+                  h('div', { className: 'gar-quota-bar', key: 'bar', 'aria-hidden': 'true' },
+                    h('div', { className: 'gar-quota-fill' + (low ? ' low' : ''), style: { width: `${pct}%` } })
+                  ),
+                  resetText ? h('div', { className: 'gar-quota-meta', key: 'reset', title: bucket.resetAt || '' }, resetText) : null,
+                ])
+              })
+            : quota.unlimited
+              ? h('div', { className: 'gar-status', key: 'unlimited' }, t('quotaUnlimited'))
+              : h('div', { className: 'gar-quota-meta', key: 'empty' }, t('quotaUnavailable')),
+          quota.ordinaryUsageAllowed === false ? h('div', { className: 'gar-error', key: 'restricted' }, t('quotaRestricted')) : null,
+          updatedClock ? h('div', { className: 'gar-quota-meta', key: 'updated' }, `${t('quotaUpdated')} ${updatedClock}`) : null,
+        ])
+      } else if (!available) {
+        body = h('div', { className: 'gar-quota-meta', key: 'unavail' }, t('unavailable'))
+      } else {
+        body = h('div', { className: 'gar-quota-meta', key: 'idle' }, t('quotaUnavailable'))
+      }
+
+      return h('div', { className: 'gar-quota', role: 'group', 'aria-live': 'polite', 'aria-busy': loading, 'aria-label': `${t(provider)} ${t('quotaTitle')}`, 'data-testid': `gemini-autorouter-${provider}-quota` }, [
+        h('div', { className: 'gar-quota-head', key: 'head' }, [
+          h('span', { className: 'gar-quota-title', key: 'title' }, t('quotaTitle')),
+          quota?.planType ? h('span', { className: 'gar-quota-badge', key: 'plan' }, quota.planType) : null,
+          h('span', { className: 'gar-spacer', key: 'spacer' }),
+          h('button', {
+            key: 'refresh', type: 'button', className: 'gar-quota-refresh',
+            'data-testid': `gemini-autorouter-${provider}-quota-refresh`,
+            'aria-label': `${t('quotaRefresh')} ${t(provider)} ${t('quotaTitle')}`,
+            disabled: loading || !available,
+            onClick: onRefresh,
+          }, loading ? t('quotaRefreshing') : t('quotaRefresh')),
+        ]),
+        body,
+      ])
+    }
+
+    function ProviderCard({ provider, config, models, available, primary, busy, catalogError, quota, quotaLoading, onRefreshQuota, t, onSave }) {
       config ||= { enabled: false, model: '', effort: '' }
       const selected = models.find(model => model.id === config.model)
       const label = t(provider)
@@ -234,6 +382,9 @@ window.__ModuleLoader__.load({
           }, t('makePrimary')) : null,
         ]),
         models.length === 0 ? h('div', { className: 'gar-error', key: 'catalog' }, `${t('noModels')} ${catalogError || ''}`) : null,
+        h(QuotaSection, {
+          key: 'quota', provider, quota, loading: quotaLoading, available, t, onRefresh: onRefreshQuota,
+        }),
       ])
     }
 
@@ -245,6 +396,8 @@ window.__ModuleLoader__.load({
       React.useSyncExternalStore(subscribe, getSnapshot)
       const [status, setStatus] = React.useState(null)
       const [error, setError] = React.useState('')
+      const [saveError, setSaveError] = React.useState('')
+      const [subagentSaveState, setSubagentSaveState] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [activePanel, setActivePanel] = React.useState(null)
       const [popoverPos, setPopoverPos] = React.useState(() => computePopoverPosition(null, null, { width: 540 }))
@@ -252,11 +405,15 @@ window.__ModuleLoader__.load({
       const [diagnostic, setDiagnostic] = React.useState(null)
       const [diagnosticBusy, setDiagnosticBusy] = React.useState(false)
       const [diagnosticExecutor, setDiagnosticExecutor] = React.useState('gemini')
+      const [quota, setQuota] = React.useState(null)
+      const [quotaLoading, setQuotaLoading] = React.useState({ gemini: false, codex: false })
       const requestVersion = React.useRef(0)
+      const quotaVersion = React.useRef({ gemini: 0, codex: 0 })
       const toolbarRef = React.useRef(null)
       const settingsButtonRef = React.useRef(null)
       const recordsButtonRef = React.useRef(null)
       const popoverRef = React.useRef(null)
+      const previousPanel = React.useRef(null)
       const sessionId = props.sessionId
 
       const refresh = React.useCallback(async () => {
@@ -270,10 +427,69 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId])
       React.useEffect(() => {
-        setStatus(null); setError(''); void refresh()
+        setStatus(null); setError(''); setSaveError(''); setSubagentSaveState(''); setQuota(null); setQuotaLoading({ gemini: false, codex: false })
+        quotaVersion.current = { gemini: quotaVersion.current.gemini + 1, codex: quotaVersion.current.codex + 1 }
+        void refresh()
         const timer = setInterval(() => void refresh(), 5000)
-        return () => { clearInterval(timer); requestVersion.current += 1 }
+        return () => {
+          clearInterval(timer)
+          requestVersion.current += 1
+          quotaVersion.current = { gemini: quotaVersion.current.gemini + 1, codex: quotaVersion.current.codex + 1 }
+        }
       }, [refresh])
+
+      const loadQuota = React.useCallback(async ({ force = false, provider } = {}) => {
+        if (!sessionId) return
+        const targets = provider === 'gemini' || provider === 'codex' ? [provider] : ['gemini', 'codex']
+        const versions = {}
+        for (const key of targets) {
+          quotaVersion.current[key] += 1
+          versions[key] = quotaVersion.current[key]
+        }
+        setQuotaLoading(current => ({
+          ...current,
+          ...Object.fromEntries(targets.map(key => [key, true])),
+        }))
+        try {
+          const query = [
+            'sessionId=' + encodeURIComponent(sessionId),
+            ...(force ? ['refresh=1'] : []),
+            ...(provider ? ['provider=' + encodeURIComponent(provider)] : []),
+          ].join('&')
+          const data = await rpc('/api/gemini-autorouter/quota?' + query)
+          if (data?.quota && typeof data.quota === 'object') {
+            setQuota(current => {
+              const next = { ...(current || {}) }
+              for (const key of ['gemini', 'codex']) {
+                if (data.quota[key] && (!versions[key] || versions[key] === quotaVersion.current[key])) {
+                  if (versions[key] || !next[key]) next[key] = data.quota[key]
+                }
+              }
+              return next
+            })
+          }
+        } catch (reason) {
+          const message = String(reason?.message || reason)
+          const failedAt = new Date().toISOString()
+          setQuota(current => {
+            const next = { ...(current || {}) }
+            for (const key of targets) {
+              if (versions[key] === quotaVersion.current[key]) {
+                next[key] = { provider: key, ok: false, fetchedAt: failedAt, buckets: [], error: message }
+              }
+            }
+            return next
+          })
+        } finally {
+          setQuotaLoading(current => {
+            const next = { ...current }
+            for (const key of targets) {
+              if (versions[key] === quotaVersion.current[key]) next[key] = false
+            }
+            return next
+          })
+        }
+      }, [sessionId])
 
       const updatePosition = React.useCallback(() => {
         if (!activePanel) return
@@ -329,16 +545,39 @@ window.__ModuleLoader__.load({
         }
       }, [activePanel, updatePosition])
 
+      React.useEffect(() => {
+        const previous = previousPanel.current
+        if (activePanel) {
+          const panel = popoverRef.current
+          if (panel && typeof panel.focus === 'function') panel.focus({ preventScroll: true })
+        } else if (previous) {
+          const trigger = previous === 'records' ? recordsButtonRef.current : settingsButtonRef.current
+          if (trigger && typeof trigger.focus === 'function') trigger.focus({ preventScroll: true })
+        }
+        previousPanel.current = activePanel
+      }, [activePanel])
+
       const save = async patch => {
         if (!status || busy) return
-        setBusy(true); setError('')
+        const previousStatus = status
+        const isSubagentSave = Object.prototype.hasOwnProperty.call(patch, 'subagentEnabled')
+        setBusy(true); setError(''); setSaveError('')
+        if (isSubagentSave) setSubagentSaveState('saving')
         setStatus(current => mergeStatusPatch(current, patch))
         try {
-          const result = await rpc('/api/gemini-autorouter/preferences', { sessionId, ...patch })
+          let result
+          try {
+            result = await rpc('/api/gemini-autorouter/preferences', { sessionId, ...patch })
+          } catch (reason) {
+            setStatus(previousStatus)
+            setSaveError(String(reason?.message || reason))
+            if (isSubagentSave) setSubagentSaveState('')
+            await refresh()
+            return
+          }
           setStatus(current => mergeStatusPatch(current, result))
+          if (isSubagentSave) setSubagentSaveState('saved')
           await refresh()
-        } catch (reason) {
-          setError(String(reason?.message || reason)); await refresh()
         } finally { setBusy(false) }
       }
 
@@ -372,6 +611,7 @@ window.__ModuleLoader__.load({
         const opening = activePanel !== panel
         setActivePanel(opening ? panel : null)
         if (opening && panel === 'records') void loadRuns()
+        if (opening && panel === 'settings') void loadQuota({ force: false })
       }
 
       const providers = status?.providers || {
@@ -381,6 +621,7 @@ window.__ModuleLoader__.load({
       const enabledExecutors = status?.enabledExecutors || ['gemini', 'codex'].filter(executor => providers[executor]?.enabled)
       const primaryExecutor = status?.primaryExecutor || status?.executor || 'gemini'
       const enabled = status?.enabled === true
+      const subagentEnabled = status?.subagentEnabled === true
       const currentAvailable = primaryExecutor === 'codex' ? status?.codexAvailable : status?.geminiAvailable
       const anyAvailable = enabledExecutors.some(executor => executor === 'codex' ? status?.codexAvailable : status?.geminiAvailable)
       const primaryModels = primaryExecutor === 'codex' ? status?.codexModels || [] : status?.geminiModels || []
@@ -389,6 +630,8 @@ window.__ModuleLoader__.load({
       const unavailable = !status || !status.persisted || !anyAvailable || enabledExecutors.length === 0
       const routeSummary = `${primaryExecutor === 'codex' ? 'Codex' : 'Gemini'} · ${primaryModel?.name || status?.model || t('loading')}${status?.effort ? ` · ${status.effort.toUpperCase()}` : ''} · ${enabledExecutors.length} ${t('routeCount')}`
 
+      const effectiveQuota = quota || status?.quota || null
+      const anyQuotaLoading = Boolean(quotaLoading.gemini || quotaLoading.codex)
       const popoverStyle = {
         left: `${popoverPos.left}px`,
         width: `${popoverPos.width}px`,
@@ -402,6 +645,7 @@ window.__ModuleLoader__.load({
         className: 'gar-popover',
         role: 'dialog',
         'aria-modal': false,
+        tabIndex: -1,
         'aria-label': t('settings'),
         'data-testid': 'gemini-autorouter-settings-panel',
         style: popoverStyle,
@@ -423,16 +667,54 @@ window.__ModuleLoader__.load({
             testId: 'gemini-autorouter-primary', onChange: value => void save({ primaryExecutor: value }), options: primaryOptions,
           }),
           currentAvailable ? h('span', { className: 'gar-status', key: 'ready' }, `✓ ${t('ready')}`) : null,
+          h('span', { className: 'gar-spacer', key: 'spacer' }),
+          h('button', {
+            key: 'refresh-quota', type: 'button', className: 'gar-action',
+            'data-testid': 'gemini-autorouter-quota-refresh',
+            disabled: anyQuotaLoading || (!status?.geminiAvailable && !status?.codexAvailable),
+            onClick: () => void loadQuota({ force: true }),
+          }, anyQuotaLoading ? t('quotaRefreshing') : t('quotaRefreshAll')),
+        ]),
+        h('div', {
+          key: 'subagent',
+          className: 'gar-subagent' + (subagentEnabled ? ' on' : ''),
+          'data-testid': 'gemini-autorouter-subagent-section',
+          'aria-busy': subagentSaveState === 'saving',
+        }, [
+          h('div', { className: 'gar-subagent-head', key: 'head' }, [
+            h('span', { className: 'gar-subagent-title', key: 'title' }, t('subagentRoute')),
+            h('span', { className: 'gar-spacer', key: 'spacer' }),
+            h('button', {
+              key: 'toggle',
+              type: 'button',
+              className: 'gar-switch' + (subagentEnabled ? ' on' : ''),
+              role: 'switch',
+              'aria-checked': subagentEnabled,
+              'aria-label': t('subagentRoute'),
+              'aria-describedby': 'gemini-autorouter-subagent-hint',
+              'data-testid': 'gemini-autorouter-subagent-toggle',
+              disabled: busy || !status || !status.persisted,
+              onClick: () => void save({ subagentEnabled: !subagentEnabled }),
+            }, [
+              h('span', { className: 'gar-track', key: 'track', 'aria-hidden': 'true' }, h('span', { className: 'gar-knob' })),
+              h('span', { key: 'text', role: 'status', 'data-testid': 'gemini-autorouter-subagent-save-status' }, subagentSaveState === 'saving' ? t('saving') : subagentSaveState === 'saved' ? t('savedNow') : subagentEnabled ? t('subagentOn') : t('subagentOff')),
+            ]),
+          ]),
+          h('div', { className: 'gar-hint', id: 'gemini-autorouter-subagent-hint', key: 'hint', 'data-testid': 'gemini-autorouter-subagent-hint' }, t('subagentHint')),
         ]),
         h('div', { className: 'gar-providers', key: 'providers' }, ['gemini', 'codex'].map(provider => h(ProviderCard, {
           key: provider, provider, config: providers[provider], models: provider === 'codex' ? status?.codexModels || [] : status?.geminiModels || [],
           available: provider === 'codex' ? status?.codexAvailable : status?.geminiAvailable,
           primary: primaryExecutor === provider, busy, catalogError: provider === 'codex' ? status?.codexCatalogError : status?.geminiCatalogError,
+          quota: effectiveQuota?.[provider] || null,
+          quotaLoading: Boolean(quotaLoading[provider]),
+          onRefreshQuota: () => void loadQuota({ force: true, provider }),
           t, onSave: save,
         }))),
         h('div', { className: 'gar-hint', key: 'hint' }, `${t('autoHint')} ${t('saved')}。`),
         enabledExecutors.length === 0 ? h('div', { className: 'gar-error', key: 'none' }, t('noEnabled')) : null,
-        error ? h('div', { className: 'gar-error', key: 'error', title: error }, error) : null,
+        saveError ? h('div', { className: 'gar-error', role: 'alert', key: 'save-error', 'data-testid': 'gemini-autorouter-save-error', title: saveError }, `${t('saveFailed')}: ${saveError}`) : null,
+        error ? h('div', { className: 'gar-error', role: 'alert', key: 'error', 'data-testid': 'gemini-autorouter-refresh-error', title: error }, error) : null,
       ]) : null
 
       const recordsPopover = activePanel === 'records' ? h('section', {
@@ -441,6 +723,7 @@ window.__ModuleLoader__.load({
         className: 'gar-popover',
         role: 'dialog',
         'aria-modal': false,
+        tabIndex: -1,
         'aria-label': t('records'),
         'data-testid': 'gemini-autorouter-records-panel',
         style: popoverStyle,
@@ -491,7 +774,8 @@ window.__ModuleLoader__.load({
           run.errorMessage ? h('div', { className: 'gar-run-error', key: 'error' }, `${run.errorCode || ''}: ${run.errorMessage}`) : null,
           run.stderr ? h('pre', { className: 'gar-error-detail', key: 'stderr' }, run.stderr) : null,
         ]))),
-        error ? h('div', { className: 'gar-error', key: 'error', title: error }, error) : null,
+        saveError ? h('div', { className: 'gar-error', role: 'alert', key: 'save-error', 'data-testid': 'gemini-autorouter-save-error', title: saveError }, `${t('saveFailed')}: ${saveError}`) : null,
+        error ? h('div', { className: 'gar-error', role: 'alert', key: 'error', 'data-testid': 'gemini-autorouter-refresh-error', title: error }, error) : null,
       ]) : null
 
       return h('div', { className: 'gar-wrap', ref: toolbarRef, 'data-testid': 'gemini-autorouter-toolbar' }, [
@@ -514,7 +798,7 @@ window.__ModuleLoader__.load({
         }, [
           h(RouteIcon, { key: 'icon' }),
           h('span', { key: 'text' }, t('routeShort')),
-          error ? h('span', { key: 'dot', className: 'gar-dot', title: error }) : null,
+          saveError || error ? h('span', { key: 'dot', className: 'gar-dot', title: saveError || error }) : null,
         ]),
         h('button', {
           key: 'records', ref: recordsButtonRef, type: 'button',
@@ -542,7 +826,7 @@ window.__ModuleLoader__.load({
         console.error('[dsh-agent-router] 面板渲染异常', error, info?.componentStack)
       }
       render() {
-        const t = this.props.translate || (key => ZH[key] || key)
+        const t = this.props.translate || (key => Object.prototype.hasOwnProperty.call(ZH, key) ? ZH[key] : key)
         if (!this.state.error) return h(RouterPanel, { ...this.props, key: this.state.resetKey })
         const error = this.state.error
         return h('div', { className: 'gar-boundary', 'data-testid': 'gemini-autorouter-error', title: `${t('panelErrorHint')}\n${error.message}` }, [
@@ -559,7 +843,7 @@ window.__ModuleLoader__.load({
     exports.inject = ['slots']
     exports.apply = function apply(ctx) {
       const locale = ctx.get('locale')
-      let translate = key => ZH[key] || key
+      let translate = key => Object.prototype.hasOwnProperty.call(ZH, key) ? ZH[key] : key
       if (locale) {
         ctx.effect(() => {
           const zh = locale.register('gemini-autorouter', 'zh', ZH)
@@ -584,6 +868,8 @@ window.__ModuleLoader__.load({
     exports.__testMergeStatusPatch = mergeStatusPatch
     exports.__testRouterPanel = RouterPanel
     exports.__testComputePopoverPosition = computePopoverPosition
+    exports.__testFormatQuotaReset = formatQuotaReset
+    exports.__testFormatQuotaWindow = formatQuotaWindow
     return module.exports
   },
 })

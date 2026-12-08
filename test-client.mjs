@@ -22,8 +22,12 @@ const client = factory(name => {
 })
 const merge = client.__testMergeStatusPatch
 const computePos = client.__testComputePopoverPosition
+const formatQuotaReset = client.__testFormatQuotaReset
+const formatQuotaWindow = client.__testFormatQuotaWindow
 assert.equal(typeof merge, 'function')
 assert.equal(typeof computePos, 'function')
+assert.equal(typeof formatQuotaReset, 'function')
+assert.equal(typeof formatQuotaWindow, 'function')
 
 // 1. Verify slot registration targets conversation.input.left (and NOT conversation.composer.dock)
 const injectedSlots = []
@@ -71,6 +75,11 @@ assert.equal(afterModelChange.providers.gemini.model, 'gemini-4-carbon')
 assert.equal(afterModelChange.providers.gemini.enabled, true)
 assert.deepEqual(JSON.parse(JSON.stringify(afterModelChange.providers.codex)), current.providers.codex)
 
+const afterSubagentToggle = merge(current, { subagentEnabled: true })
+assert.equal(afterSubagentToggle.subagentEnabled, true)
+assert.equal(afterSubagentToggle.enabled, true)
+assert.equal(current.subagentEnabled, undefined, '不得修改旧状态对象')
+
 // 3. Verify popover positioning: above trigger & clamped inside viewport
 const posNormal = computePos({ left: 40, top: 700, bottom: 724 }, { width: 1200, height: 800 }, { width: 540 })
 assert.equal(posNormal.placement, 'top')
@@ -91,10 +100,36 @@ const posNearTop = computePos({ left: 40, top: 40, bottom: 64 }, { width: 1000, 
 assert.equal(posNearTop.placement, 'bottom')
 assert.equal(posNearTop.top, 72)
 
+// 4. Verify quota formatting helpers
+const tMockMessages = {
+  quotaReset: 'Resets',
+  quotaResetSoon: 'Resetting soon',
+  quotaResetExpired: 'Reset time passed; refresh',
+  quotaResetPrefix: 'Resets', quotaResetIn: ' in ', quotaResetAfter: '',
+  quotaMinutes: 'min', quotaHours: 'h', quotaDays: 'd', quotaUnitSeparator: '', quotaDurationSeparator: ' ',
+  quotaWindow5h: '5h',
+  quotaWindowWeekly: 'Weekly',
+  quotaWindow24h: '24h',
+}
+const tMock = key => Object.prototype.hasOwnProperty.call(tMockMessages, key) ? tMockMessages[key] : key
+assert.equal(formatQuotaWindow('5h', tMock), '5h')
+assert.equal(formatQuotaWindow('weekly', tMock), 'Weekly')
+assert.equal(formatQuotaWindow('24h', tMock), '24h')
+assert.equal(formatQuotaWindow('12h', tMock), '12h')
+const baseNow = Date.parse('2026-12-07T06:34:00.000Z')
+assert.equal(formatQuotaReset('1970-01-01T00:00:00Z', tMock, baseNow), '')
+assert.equal(formatQuotaReset(null, tMock, baseNow), '')
+assert.match(formatQuotaReset('2026-12-07T07:32:00.000Z', tMock, baseNow), /^Resets in 58min · /)
+assert.match(formatQuotaReset('2026-12-07T09:04:00.000Z', tMock, baseNow), /^Resets in 2h 30min · /)
+assert.match(formatQuotaReset('2026-12-14T02:34:00.000Z', tMock, baseNow), /^Resets in 6d 20h · /)
+assert.match(formatQuotaReset('2026-12-07T06:34:30.000Z', tMock, baseNow), /^Resetting soon · /)
+assert.match(formatQuotaReset('2026-12-07T06:30:00.000Z', tMock, baseNow), /^Reset time passed; refresh · /)
+
 console.log(JSON.stringify({
   ok: true,
   slotTarget: 'conversation.input.left',
   partialProviderMerge: 'passed',
   immutability: 'passed',
   popoverPositioning: 'passed',
+  quotaFormatting: 'passed',
 }, null, 2))

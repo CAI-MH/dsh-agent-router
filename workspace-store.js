@@ -28,14 +28,15 @@ const runSchema = z.object({
 
 export const WORKSPACE_STORE_SPEC = {
   name: 'gemini_autorouter',
-  version: 4,
-  compatibleVersions: [1, 2, 3],
+  version: 5,
+  compatibleVersions: [1, 2, 3, 4],
   layout: 'single',
   invalidRecords: 'backup-and-skip',
   tables: {
     workspaces: {
       valueSchema: z.object({
         enabled: z.boolean(),
+        subagentEnabled: z.boolean().optional(),
         executor: z.enum(EXECUTORS).optional(),
         primaryExecutor: z.enum(EXECUTORS).optional(),
         model: z.string().min(1).optional(),
@@ -56,12 +57,14 @@ export async function openWorkspaceStore(storageDomain) {
   return {
     get(cwd) { return table.get(cwd) ?? null },
     isEnabled(cwd, fallback = false) { return table.get(cwd)?.enabled ?? fallback },
+    isSubagentEnabled(cwd, fallback = false) { return table.get(cwd)?.subagentEnabled ?? fallback },
     async update(cwd, patch) {
       const previous = table.get(cwd)
       const next = {
         ...previous,
         ...patch,
         enabled: patch.enabled ?? previous?.enabled ?? false,
+        subagentEnabled: patch.subagentEnabled ?? previous?.subagentEnabled ?? false,
         updatedAt: new Date().toISOString(),
       }
       const parsed = WORKSPACE_STORE_SPEC.tables.workspaces.valueSchema.parse(next)
@@ -69,6 +72,7 @@ export async function openWorkspaceStore(storageDomain) {
       return parsed
     },
     async setEnabled(cwd, enabled) { return await this.update(cwd, { enabled }) },
+    async setSubagentEnabled(cwd, subagentEnabled) { return await this.update(cwd, { subagentEnabled }) },
     entries() { return [...table.entries()] },
     async recordRun(input) {
       const now = new Date().toISOString()

@@ -16,6 +16,7 @@ import {
 } from './engine.js'
 import { openWorkspaceStore } from './workspace-store.js'
 import { classifyFailure, publicRunRecord } from './diagnostics.js'
+import { createQuotaReader, readCodexQuota, readGeminiQuota } from './quota.js'
 
 export const name = 'dsh-agent-router'
 export const inject = ['tools', 'workingDirectory', 'storageDomain', 'agents', 'webServer']
@@ -41,7 +42,7 @@ function enabledPromptText(selection) {
   const active = selection.enabledExecutors.map(executor => `${names[executor]}（${selection.providers[executor].model} / ${selection.providers[executor].effort || '模型默认'}）`).join('；')
   return [
     `## AI 自动路由（当前工作区已开启：${selection.enabledExecutors.length} 路）`,
-    `当前工作区已开启自动路由。主执行器为 ${names[selection.primaryExecutor]}，模型 ${selection.model}，推理强度 ${selection.effort || '模型默认'}。已启用：${active}。DSH 主模型负责资料索引、事实衔接、用户授权范围内的平台操作、结果整合与实际验收；具体写作、分析和实现交由执行器自主完成。用户明确要求不用外部执行器、指定其他工具或其他执行方式时，以用户要求为准。`,
+    `当前工作区已开启自动路由。主执行器为 ${names[selection.primaryExecutor]}，模型 ${selection.model}，推理强度 ${selection.effort || '模型默认'}。已启用：${active}。DSH 主模型负责资料索引、事实衔接、用户授权范围内的平台操作、同步版本与版本一致性核验、结果整合与实际验收。涉及同步版本或版本一致性处理时，由 DSH 主模型直接执行，不委派外部执行器。具体写作、分析和实现交由执行器自主完成。用户明确要求不用外部执行器、指定其他工具或其他执行方式时，以用户要求为准。`,
     '适合外部执行的实际问答、分析、编码和文档任务，默认调用 agent_delegate，始终使用当前工作区保存的主执行器、模型和推理强度，不要先自行完成同一项工作。不要按任务类型、文案/数据属性或复杂度隐式更换执行器、模型或强度。仅涉及路由状态或使用方法的简单说明可直接回答。',
     '默认轻量派发：提供原始目标、必要资料路径、不可修改范围和预期交付物即可，不替执行器预设写作、分析或实现步骤，不额外规定格式清单、详细指标或未要求的中间产物。只有用户明确要求，或涉及权限安全、数学正确性、生产操作和既有兼容约束时，才补充必要硬性规则。complexity 仅是任务复杂度标注，不改变任何路由配置。当前工作区由插件自动解析，不要编造 workspace 参数。只有用户明确指定 Gemini/Codex、模型或强度时，才通过 agent_delegate 的 executor/model/effort 做本次覆盖。',
     '仅在用户明确要求双模型对照、多路独立复核或多路拆分子任务时，才使用 agent_delegate_many；不得由主模型自行以此绕过工作区主执行器。使用时可用同一 prompt 并发调用 executors 指定的执行器，默认使用所有已启用执行器；也可用 tasks 给每个执行器不同子任务。多路写文件时必须分配不重叠范围，DSH 负责检查实际差异与合并结果。',
@@ -51,6 +52,25 @@ function enabledPromptText(selection) {
 
 function disabledPromptText() {
   return '## Gemini/Codex 多路自动路由\n当前工作区未开启 AI 自动路由，不要仅因本段提示就自动委派。用户要求开启、关闭、启用多个执行器、选择 Gemini/Codex、模型或推理强度时使用 agent_router_set；查询状态使用 gemini_router_status。用户明确要求手动调用时，仍可使用 agent_delegate 或 agent_delegate_many。'
+}
+
+function isSubagent(agent) {
+  return agent?.session?.header?.origin === 'subagent'
+}
+
+function subagentEnabledPromptText(selection) {
+  const names = { gemini: 'Gemini / Antigravity', codex: 'Codex CLI' }
+  const active = selection.enabledExecutors.map(executor => `${names[executor]}（${selection.providers[executor].model} / ${selection.providers[executor].effort || '模型默认'}）`).join('；')
+  return [
+    `## AI 外部执行器调度（子 Agent 已开启：${selection.enabledExecutors.length} 路）`,
+    `当前工作区已开启「允许子 Agent 调度」。主执行器为 ${names[selection.primaryExecutor]}，模型 ${selection.model}，推理强度 ${selection.effort || '模型默认'}。${active ? `已启用：${active}。` : ''}`,
+    '当主 Agent 分配的任务需要外部执行器协助时，可调用 agent_delegate（默认使用当前工作区保存的主执行器、模型和推理强度）、gemini_delegate、codex_delegate 或 agent_delegate_many，也可调用只读的 gemini_router_status 查看状态。子 Agent 只继承主 Agent 保存的配置，不可通过参数覆盖模型或推理强度。',
+    '子 Agent 仅拥有委派与只读状态查询权限，不可修改工作区路由配置，也不可执行诊断测试或修复。外部执行器返回后需检查 ok/status；涉及文件或代码改动时，不能把外部执行器自称完成当作已经验证，需核验实际结果并如实向主 Agent 汇报。',
+  ].join('\n\n')
+}
+
+function subagentDisabledPromptText() {
+  return '## AI 外部执行器调度（子 Agent 未开启）\n当前工作区未开启「允许子 Agent 调度」。子 Agent 当前不可调用外部执行器委派工具，也不可修改工作区路由配置或执行诊断测试/修复；仅可使用只读的 gemini_router_status 查询状态。请在自身可用工具范围内完成主 Agent 分配的任务；如确需外部执行器，请在返回结果中向主 Agent 说明，由主 Agent 或用户在工作区路由面板中开启该开关。'
 }
 
 function validTimeout(value) {
@@ -65,12 +85,17 @@ export function apply(ctx, config) {
     const disposers = []
     const agentSetups = new Map()
     const agentCleanups = new Map()
+    const agentCwds = new Map()
     const disposedAgents = new Set()
     let store
     let storageError
     const readCatalogs = createCatalogReader({
       listGemini: () => listGeminiModels(cfg.binary),
       listCodex: () => listCodexModels(cfg.codexBinary),
+    })
+    const quotaReader = createQuotaReader({
+      readGemini: () => readGeminiQuota({ binary: cfg.binary }),
+      readCodex: () => readCodexQuota({ binary: cfg.codexBinary }),
     })
 
     const storeReady = (async () => {
@@ -113,8 +138,10 @@ export function apply(ctx, config) {
       }
       const enabledExecutors = ['gemini', 'codex'].filter(executor => providers[executor].enabled)
       const enabled = (store?.isEnabled(cwd, cfg.autoRoute === true) ?? cfg.autoRoute === true) && enabledExecutors.length > 0
+      const subagentEnabled = store?.isSubagentEnabled?.(cwd, false) ?? store?.get?.(cwd)?.subagentEnabled ?? false
       return {
         enabled,
+        subagentEnabled,
         executor: primaryExecutor,
         primaryExecutor,
         model: providers[primaryExecutor].model,
@@ -123,6 +150,19 @@ export function apply(ctx, config) {
         enabledExecutors,
       }
     }
+
+    const resolveActivationCwd = activationCtx => {
+      const agent = activationCtx?.agent
+      return agent?.session?.header?.cwd ?? activationCtx?.cwd ?? (agent ? agentCwds.get(agent.id) : undefined)
+    }
+
+    const delegateWhen = activationCtx => {
+      if (!isSubagent(activationCtx?.agent)) return true
+      const cwd = resolveActivationCwd(activationCtx)
+      return Boolean(cwd && routingFor(cwd).subagentEnabled)
+    }
+
+    const mainAgentOnlyWhen = activationCtx => !isSubagent(activationCtx?.agent)
 
     const selectionFor = (cwd, overrides = {}) => {
       const base = routingFor(cwd)
@@ -145,6 +185,8 @@ export function apply(ctx, config) {
         await storeReady
         if (disposedAgents.has(id)) return
         const initialCwd = await ctx.workingDirectory.ensure(agent)
+        if (disposedAgents.has(id)) return
+        agentCwds.set(id, initialCwd)
         const systemPrompt = agent.ctx?.get?.('systemPrompt')
         if (systemPrompt === undefined || disposedAgents.has(id)) return
         const dispose = systemPrompt.section({
@@ -153,6 +195,9 @@ export function apply(ctx, config) {
           text: () => {
             const cwd = agent.session?.header?.cwd ?? initialCwd
             const selection = selectionFor(cwd)
+            if (isSubagent(agent)) {
+              return selection.subagentEnabled ? subagentEnabledPromptText(selection) : subagentDisabledPromptText()
+            }
             return selection.enabled ? enabledPromptText(selection) : disabledPromptText()
           },
         })
@@ -174,6 +219,7 @@ export function apply(ctx, config) {
       agentCleanups.get(agent.id)?.()
       agentCleanups.delete(agent.id)
       agentSetups.delete(agent.id)
+      agentCwds.delete(agent.id)
     }))
     for (const agent of ctx.agents.list()) void registerAgent(agent)
 
@@ -206,10 +252,22 @@ export function apply(ctx, config) {
         timeoutMs: cfg.timeoutMs,
         sandbox: true,
         ...catalogs,
+        quota: quotaReader.getCached(),
+      })
+    }
+
+    const quotaForAgent = async (agent, { force = false, provider } = {}) => {
+      const cwd = await ctx.workingDirectory.ensure(agent)
+      const quota = await quotaReader.read({ force, provider })
+      return jsonSafe({
+        ok: true,
+        workspace: cwd,
+        quota,
       })
     }
 
     const setPreferencesForAgent = async (agent, patch) => {
+      if (isSubagent(agent)) throw new Error('子 Agent 不允许修改 AI 路由配置。')
       const cwd = await ctx.workingDirectory.ensure(agent)
       await storeReady
       if (store === undefined) throw new Error(`工作区设置存储不可用：${storageError ?? '未知错误'}`)
@@ -220,6 +278,7 @@ export function apply(ctx, config) {
         if (patch[key] !== undefined && !allowedProviders.includes(patch[key])) throw new Error(`${key} 只能是 gemini 或 codex。`)
       }
       if (patch.enabled !== undefined && typeof patch.enabled !== 'boolean') throw new Error('enabled 必须是 boolean。')
+      if (patch.subagentEnabled !== undefined && typeof patch.subagentEnabled !== 'boolean') throw new Error('subagentEnabled 必须是 boolean。')
       for (const key of ['geminiEnabled', 'codexEnabled']) {
         if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw new Error(`${key} 必须是 boolean。`)
       }
@@ -272,8 +331,10 @@ export function apply(ctx, config) {
       const enabledExecutors = allowedProviders.filter(executor => providers[executor].enabled)
       if (enabledExecutors.length === 0 && patch.enabled === true) throw new Error('开启自动路由前，至少启用一个执行器。')
       const enabled = enabledExecutors.length === 0 ? false : patch.enabled ?? before.enabled
+      const subagentEnabled = patch.subagentEnabled ?? before.subagentEnabled
       const record = await store.update(cwd, {
         enabled,
+        subagentEnabled,
         executor: primaryExecutor,
         primaryExecutor,
         model: providers[primaryExecutor].model,
@@ -356,6 +417,7 @@ export function apply(ctx, config) {
     }
 
     const repairForAgent = async (agent, executor) => {
+      if (isSubagent(agent)) throw new Error('子 Agent 不允许执行 agent_router_diagnose 的 repair 操作。')
       const diagnosis = await diagnoseForAgent(agent, executor)
       const cwd = await ctx.workingDirectory.ensure(agent)
       const catalogs = await readCatalogs()
@@ -380,6 +442,7 @@ export function apply(ctx, config) {
     }
 
     const testForAgent = async (agent, exec, executor) => {
+      if (isSubagent(agent)) throw new Error('子 Agent 不允许执行 agent_router_diagnose 的 test 操作。')
       const result = await delegateTask({
         prompt: '这是 AI 路由面板发起的实际连通性测试。不要使用任何工具，不要读取或修改文件，只回复：ROUTER_DIAGNOSTIC_OK',
         timeoutMs: 60000,
@@ -445,6 +508,23 @@ export function apply(ctx, config) {
         writeJson(res, 400, { ok: false, error: String(error?.message ?? error) })
       }
     })
+    route('/api/gemini-autorouter/quota', async (req, res) => {
+      if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' })
+      if (!trustedRequest(req)) return writeJson(res, 403, { ok: false, error: 'forbidden' })
+      try {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+        const agent = agentForSession(url.searchParams.get('sessionId'))
+        const refresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true'
+        const rawProvider = url.searchParams.get('provider')
+        const provider = rawProvider === null || rawProvider === '' ? undefined : rawProvider
+        if (provider !== undefined && provider !== 'gemini' && provider !== 'codex') {
+          throw new Error('provider 只能是 gemini 或 codex。')
+        }
+        writeJson(res, 200, await quotaForAgent(agent, { force: refresh, provider }))
+      } catch (error) {
+        writeJson(res, 400, { ok: false, error: String(error?.message ?? error) })
+      }
+    })
     route('/api/gemini-autorouter/set', async (req, res) => {
       if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' })
       if (!trustedRequest(req)) return writeJson(res, 403, { ok: false, error: 'forbidden' })
@@ -467,7 +547,7 @@ export function apply(ctx, config) {
       try {
         const body = await readBody(req)
         const agent = agentForSession(body?.sessionId)
-        const allowed = ['enabled', 'executor', 'primaryExecutor', 'provider', 'geminiEnabled', 'codexEnabled', 'model', 'effort', 'providers']
+        const allowed = ['enabled', 'subagentEnabled', 'executor', 'primaryExecutor', 'provider', 'geminiEnabled', 'codexEnabled', 'model', 'effort', 'providers']
         const patch = Object.fromEntries(allowed.filter(key => body?.[key] !== undefined).map(key => [key, body[key]]))
         if (Object.keys(patch).length === 0) throw new Error('至少提供一个要修改的设置。')
         writeJson(res, 200, await setPreferencesForAgent(agent, patch))
@@ -524,6 +604,7 @@ export function apply(ctx, config) {
 
     const preferenceParameters = {
       enabled: { type: 'boolean', description: 'true 开启当前工作区自动路由，false 关闭。' },
+      subagentEnabled: { type: 'boolean', description: 'true 允许当前工作区的子 Agent 调用外部执行器，false 禁止（默认 false），独立于主 Agent 自动路由开关。' },
       executor: { type: 'string', enum: ['gemini', 'codex'], description: '选择主执行器；不会再关闭另一个执行器。' },
       primaryExecutor: { type: 'string', enum: ['gemini', 'codex'], description: '主执行器的显式字段，与 executor 同义。' },
       provider: { type: 'string', enum: ['gemini', 'codex'], description: 'model/effort 要修改的执行器；省略时使用主执行器。' },
@@ -535,17 +616,18 @@ export function apply(ctx, config) {
 
     disposers.push(ctx.tools.register(defineTool({
       name: 'agent_router_set',
-      description: '设置当前工作区的 Gemini/Codex 多路启用状态、主执行器、具体模型、推理强度或自动路由开关，并持久保存。executor/primaryExecutor 只切主路，不关闭另一路；geminiEnabled/codexEnabled 可独立启停。至少提供一个字段。',
+      description: '设置当前工作区的 Gemini/Codex 多路启用状态、主执行器、具体模型、推理强度、自动路由开关或允许子 Agent 调度开关，并持久保存。executor/primaryExecutor 只切主路，不关闭另一路；geminiEnabled/codexEnabled 可独立启停；subagentEnabled 独立控制子 Agent 是否可调度外部执行器。至少提供一个字段。',
       parameters: preferenceParameters,
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args, exec) {
         if (exec?.agent === undefined) throw new Error('无法确定当前 Agent，不能解析会话工作区。')
-        const allowed = ['enabled', 'executor', 'primaryExecutor', 'provider', 'geminiEnabled', 'codexEnabled', 'model', 'effort', 'providers']
+        if (isSubagent(exec.agent)) throw new Error('子 Agent 不允许修改 AI 路由配置。')
+        const allowed = ['enabled', 'subagentEnabled', 'executor', 'primaryExecutor', 'provider', 'geminiEnabled', 'codexEnabled', 'model', 'effort', 'providers']
         const patch = Object.fromEntries(allowed.filter(key => args?.[key] !== undefined).map(key => [key, args[key]]))
         if (Object.keys(patch).length === 0) throw new Error('至少提供一个要修改的设置字段。')
         return await setPreferencesForAgent(exec.agent, patch)
       },
-    })))
+    }), { when: mainAgentOnlyWhen }))
 
     disposers.push(ctx.tools.register(defineTool({
       name: 'gemini_router_set',
@@ -555,9 +637,10 @@ export function apply(ctx, config) {
       async execute(args, exec) {
         if (typeof args?.enabled !== 'boolean') throw new Error('enabled 必填。')
         if (exec?.agent === undefined) throw new Error('无法确定当前 Agent。')
+        if (isSubagent(exec.agent)) throw new Error('子 Agent 不允许修改 AI 路由配置。')
         return await setPreferencesForAgent(exec.agent, { enabled: args.enabled })
       },
-    })))
+    }), { when: mainAgentOnlyWhen }))
 
     const delegateParameters = forced => ({
       prompt: { type: 'string', required: true, description: '自包含任务提示词：原始目标、必要资料路径、不可修改范围和预期交付物。优先引用文件路径，避免粘贴超大文档；不要求细化执行步骤、格式清单或额外指标。' },
@@ -583,6 +666,12 @@ export function apply(ctx, config) {
       if (exec?.agent === undefined) throw new Error('无法确定当前 Agent，不能解析会话工作区。')
       const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
       await storeReady
+      if (isSubagent(exec.agent) && !routingFor(cwd).subagentEnabled) {
+        throw new Error('当前工作区未开启“允许子 Agent 调度”，子 Agent 不能调用外部执行器。')
+      }
+      if (isSubagent(exec.agent) && (input.model !== undefined || input.effort !== undefined)) {
+        throw new Error('子 Agent 只能继承主 Agent 保存的模型和推理强度，不允许覆盖配置。')
+      }
       const selection = selectionFor(cwd, {
         ...forcedExecutor ? { executor: forcedExecutor } : input.executor ? { executor: input.executor } : {},
         ...input.model ? { model: input.model.trim() } : {},
@@ -648,7 +737,7 @@ export function apply(ctx, config) {
         async execute(args, exec) {
           return await delegateTask(args ?? {}, exec, forcedExecutor)
         },
-      })))
+      }), { when: delegateWhen }))
     }
 
     registerDelegate('agent_delegate', '把实际任务委派给当前工作区保存的 Gemini/Antigravity 或 Codex CLI 配置执行。默认严格使用已保存的主执行器、模型和强度；complexity 不会切换配置。仅在用户明确要求时覆盖执行器、模型或强度。', undefined)
@@ -687,6 +776,9 @@ export function apply(ctx, config) {
         if (exec?.agent === undefined) throw new Error('无法确定当前 Agent，不能解析会话工作区。')
         const cwd = await ctx.workingDirectory.ensure(exec.agent, exec.signal)
         await storeReady
+        if (isSubagent(exec.agent) && !routingFor(cwd).subagentEnabled) {
+          throw new Error('当前工作区未开启“允许子 Agent 调度”，子 Agent 不能调用外部执行器。')
+        }
         let requests
         if (input.tasks !== undefined) {
           if (!Array.isArray(input.tasks) || input.tasks.length < 1 || input.tasks.length > 4) throw new Error('tasks 必须包含 1–4 个子任务。')
@@ -715,7 +807,7 @@ export function apply(ctx, config) {
           results,
         })
       },
-    })))
+    }), { when: delegateWhen }))
 
     disposers.push(ctx.tools.register(defineTool({
       name: 'agent_router_diagnose',
@@ -729,12 +821,15 @@ export function apply(ctx, config) {
       async execute(args, exec) {
         if (exec?.agent === undefined) throw new Error('无法确定当前 Agent，不能解析会话工作区。')
         const action = args?.action ?? 'check'
+        if (isSubagent(exec.agent) && (action === 'test' || action === 'repair')) {
+          throw new Error(`子 Agent 不允许执行 agent_router_diagnose 的 ${action} 操作。`)
+        }
         const executor = args?.executor ?? routingFor(await ctx.workingDirectory.ensure(exec.agent, exec.signal)).primaryExecutor
         if (action === 'test') return await testForAgent(exec.agent, exec, executor)
         if (action === 'repair') return await repairForAgent(exec.agent, executor)
         return await diagnoseForAgent(exec.agent, executor)
       },
-    })))
+    }), { when: mainAgentOnlyWhen }))
 
     disposers.push(ctx.tools.register(defineTool({
       name: 'gemini_router_status',
@@ -750,6 +845,7 @@ export function apply(ctx, config) {
     return async () => {
       for (const dispose of agentCleanups.values()) dispose()
       agentCleanups.clear()
+      agentCwds.clear()
       for (const dispose of disposers.splice(0)) dispose()
       await storeReady
       await store?.close()

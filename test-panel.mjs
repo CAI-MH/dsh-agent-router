@@ -17,6 +17,7 @@ const models = {
 let state = {
   ok: true,
   enabled: true,
+  subagentEnabled: false,
   autoRoute: true,
   executor: 'gemini',
   primaryExecutor: 'gemini',
@@ -68,6 +69,37 @@ const dispatch = (map, type, event) => {
   for (const fn of [...(map.get(type) || [])]) fn(event)
 }
 
+const focusCalls = []
+let quotaRequests = []
+let preferenceRequests = []
+let failNextPreference = false
+let failNextStatus = false
+let quotaPayload = {
+  gemini: {
+    provider: 'gemini',
+    ok: true,
+    fetchedAt: '2026-12-07T06:34:05.000Z',
+    groupName: 'Gemini Models',
+    buckets: [
+      { id: 'gemini-5h', window: '5h', label: 'Five Hour Limit Remaining', remainingPercent: 64, usedPercent: 36, resetAt: '2026-12-07T07:33:03.000Z' },
+      { id: 'gemini-weekly', window: 'weekly', label: 'Weekly Limit Remaining', remainingPercent: 90, usedPercent: 10, resetAt: '2026-12-14T02:33:03.000Z' },
+    ],
+    error: null,
+  },
+  codex: {
+    provider: 'codex',
+    ok: true,
+    fetchedAt: '2026-12-07T06:34:05.000Z',
+    planType: 'prolite',
+    ordinaryUsageAllowed: true,
+    unlimited: false,
+    buckets: [
+      { id: 'codex-primary-weekly', window: 'weekly', label: 'weekly', remainingPercent: 94, usedPercent: 6, resetAt: '2026-12-10T12:05:22.000Z' },
+    ],
+    error: null,
+  },
+}
+
 let factory
 const context = {
   window: {
@@ -86,12 +118,28 @@ const context = {
   setInterval,
   clearInterval,
   fetch: async (path, init) => {
+    if (String(path).includes('/preferences') && failNextPreference) {
+      failNextPreference = false
+      if (init?.body) preferenceRequests.push(JSON.parse(init.body))
+      return { ok: false, json: async () => ({ ok: false, error: 'save offline' }) }
+    }
+    if (String(path).includes('/status') && failNextStatus) {
+      failNextStatus = false
+      return { ok: false, json: async () => ({ ok: false, error: 'status offline' }) }
+    }
     let payload = state
-    if (String(path).includes('/runs')) {
+    if (String(path).includes('/quota')) {
+      quotaRequests.push(String(path))
+      payload = { ok: true, workspace: '/test-workspace', quota: quotaPayload }
+    } else if (String(path).includes('/runs')) {
       payload = { ok: true, runs: [{ id: 'run-1', workspace: '/test-workspace', executor: 'gemini', model: 'gemini-4-neon', effort: 'high', startedAt: new Date().toISOString(), ok: false, status: 'FAILED', category: 'ELIGIBILITY_NETWORK', durationSeconds: 1, conversationId: null, promptPreview: '测试', errorCode: 'AGY_FAILED', errorMessage: 'Eligibility check failed', stderr: 'loadCodeAssist: EOF' }] }
     } else if (String(path).includes('/diagnostics')) {
       payload = { ok: true, healthy: false, issues: [{ code: 'ELIGIBILITY_NETWORK', message: 'Eligibility check failed', advice: '检查网络与代理', endpoint: 'https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist' }] }
-    } else if (init?.body) state = merge(state, JSON.parse(init.body))
+    } else if (init?.body) {
+      const parsed = JSON.parse(init.body)
+      if (String(path).includes('/preferences')) preferenceRequests.push(parsed)
+      state = merge(state, parsed)
+    }
     return { ok: true, json: async () => JSON.parse(JSON.stringify(payload)) }
   },
 }
@@ -134,13 +182,13 @@ try {
   const createNodeMock = element => {
     const testId = element.props?.['data-testid']
     if (testId === 'gemini-autorouter-settings-panel' || testId === 'gemini-autorouter-records-panel') {
-      return { contains: node => node === insideNode }
+      return { contains: node => node === insideNode, focus: options => focusCalls.push({ id: testId, options }) }
     }
     if (testId === 'gemini-autorouter-toolbar') {
       return { contains: () => false, getBoundingClientRect: () => triggerRect }
     }
     if (testId === 'gemini-autorouter-details' || testId === 'gemini-autorouter-records') {
-      return { getBoundingClientRect: () => triggerRect }
+      return { getBoundingClientRect: () => triggerRect, focus: options => focusCalls.push({ id: testId, options }) }
     }
     return null
   }
@@ -158,9 +206,52 @@ try {
 
   // Open settings popover -> portaled to document.body, role=dialog, positioned above trigger
   await act(async () => { find('gemini-autorouter-details').props.onClick() })
+  await flush()
   assertCards()
+  assert.ok(quotaRequests.some(url => url.includes('/api/gemini-autorouter/quota?sessionId=test-session')), '打开设置面板时应加载账户额度')
+  assert.ok(find('gemini-autorouter-gemini-quota'))
+  assert.ok(find('gemini-autorouter-gemini-quota-bucket-5h'))
+  assert.ok(find('gemini-autorouter-gemini-quota-bucket-weekly'))
+  assert.ok(find('gemini-autorouter-codex-quota'))
+  assert.equal(find('gemini-autorouter-gemini-quota').props['aria-live'], 'polite')
+  assert.match(find('gemini-autorouter-gemini-quota-refresh').props['aria-label'], /quotaRefresh.*gemini.*quotaTitle/)
+  assert.ok(find('gemini-autorouter-codex-quota-bucket-weekly'))
+
+  // Partial failure: Gemini fails while Codex remains healthy; per-card & global refresh
+  quotaPayload = {
+    ...quotaPayload,
+    gemini: { provider: 'gemini', ok: false, fetchedAt: '2026-12-07T06:35:00.000Z', buckets: [], error: 'agy auth expired' },
+  }
+  await act(async () => { find('gemini-autorouter-gemini-quota-refresh').props.onClick() })
+  await flush()
+  assert.ok(quotaRequests.at(-1).includes('refresh=1&provider=gemini'))
+  assert.ok(find('gemini-autorouter-gemini-quota-error'), 'Gemini 失败应展示错误态')
+  assert.equal(find('gemini-autorouter-gemini-quota-error').props.role, 'alert')
+  assert.equal(find('gemini-autorouter-gemini-quota-bucket-5h'), undefined, '失败时不得展示编造额度')
+  assert.ok(find('gemini-autorouter-codex-quota-bucket-weekly'), 'Gemini 失败不得影响 Codex 卡片额度展示')
+
+  // Global quota refresh recovers Gemini
+  quotaPayload = {
+    ...quotaPayload,
+    gemini: {
+      provider: 'gemini',
+      ok: true,
+      fetchedAt: '2026-12-07T06:36:00.000Z',
+      buckets: [{ id: 'gemini-5h', window: '5h', label: '5h', remainingPercent: 72, usedPercent: 28, resetAt: '2026-12-07T07:33:03.000Z' }],
+      error: null,
+    },
+  }
+  await act(async () => { find('gemini-autorouter-quota-refresh').props.onClick() })
+  await flush()
+  assert.ok(quotaRequests.at(-1).includes('refresh=1') && !quotaRequests.at(-1).includes('provider='))
+  assert.equal(find('gemini-autorouter-gemini-quota-error'), undefined)
+  assert.ok(find('gemini-autorouter-gemini-quota-bucket-5h'))
+
   const settingsPanel = find('gemini-autorouter-settings-panel')
   assert.equal(settingsPanel.props.role, 'dialog')
+  const settingKeys = settingsPanel.props.children.filter(Boolean).map(child => child.key)
+  assert.ok(settingKeys.indexOf('subagent') < settingKeys.indexOf('providers'), '子 Agent 开关应位于执行器卡片之前')
+  assert.ok(focusCalls.some(call => call.id === 'gemini-autorouter-settings-panel'), '打开设置后应把焦点移入浮层')
   assert.equal(settingsPanel.props.style.left, '120px')
   assert.equal(settingsPanel.props.style.bottom, '98px')
   assert.ok(portalCalls.includes(mockBody), '浮层应通过 createPortal 渲染到 document.body')
@@ -201,16 +292,67 @@ try {
   assert.equal(state.primaryExecutor, 'codex')
   assertCards()
 
+  // Subagent delegation toggle in settings panel: default OFF, independent of main auto-route toggle
+  assert.ok(find('gemini-autorouter-subagent-section'))
+  assert.ok(find('gemini-autorouter-subagent-hint'))
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-checked'], false)
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-describedby'], 'gemini-autorouter-subagent-hint')
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, true)
+  assert.equal(state.enabled, true, '开启子 Agent 调度不应改变主 Agent 自动委派状态')
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-checked'], true)
+  assert.equal(preferenceRequests.at(-1)?.subagentEnabled, true)
+  assertCards()
+
   await act(async () => { find('gemini-autorouter-toggle').props.onClick() })
   await flush()
   assert.equal(state.enabled, false)
+  assert.equal(state.subagentEnabled, true, '关闭主 Agent 自动委派不应关闭子 Agent 调度')
   assertCards()
+
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, false)
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-checked'], false)
+  assert.equal(preferenceRequests.at(-1)?.subagentEnabled, false)
+  assertCards()
+
+  // Save failure + refresh success: roll back optimistic state and retain an alert.
+  failNextPreference = true
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, false)
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-checked'], false)
+  assert.equal(find('gemini-autorouter-save-error').props.role, 'alert')
+
+  // Save failure + refresh failure: retain previous status and show both errors.
+  failNextPreference = true
+  failNextStatus = true
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, false)
+  assert.equal(find('gemini-autorouter-subagent-toggle').props['aria-checked'], false)
+  assert.ok(find('gemini-autorouter-save-error'))
+  assert.equal(find('gemini-autorouter-refresh-error').props.role, 'alert')
+
+  // A later successful save clears the error and exposes explicit saved feedback.
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, true)
+  assert.equal(find('gemini-autorouter-save-error'), undefined)
+  assert.equal(find('gemini-autorouter-refresh-error'), undefined)
+  assert.equal(find('gemini-autorouter-subagent-save-status').props.children, 'savedNow')
+  await act(async () => { find('gemini-autorouter-subagent-toggle').props.onClick() })
+  await flush()
+  assert.equal(state.subagentEnabled, false)
 
   // Switch to records popover -> mutually exclusive with settings
   await act(async () => { find('gemini-autorouter-records').props.onClick() })
   await flush()
   assert.ok(find('gemini-autorouter-records-panel'))
   assert.equal(find('gemini-autorouter-records-panel').props.role, 'dialog')
+  assert.ok(focusCalls.some(call => call.id === 'gemini-autorouter-records-panel'), '打开诊断后应把焦点移入浮层')
   assert.equal(find('gemini-autorouter-settings-panel'), undefined, '打开记录浮层时应关闭设置浮层')
   assert.ok(find('gemini-autorouter-run'))
 
@@ -224,6 +366,7 @@ try {
   // Escape closes popover and cleans up listeners
   await act(async () => { dispatch(docListeners, 'keydown', { key: 'Escape' }) })
   assert.equal(find('gemini-autorouter-records-panel'), undefined)
+  assert.equal(focusCalls.at(-1)?.id, 'gemini-autorouter-records', '关闭后应把焦点还给原触发按钮')
   assert.equal(docListeners.get('keydown')?.size || 0, 0)
   assert.equal(docListeners.get('mousedown')?.size || 0, 0)
   assert.equal(winListeners.get('resize')?.size || 0, 0)
@@ -279,10 +422,13 @@ try {
     effortChange: 'passed',
     primaryChange: 'passed',
     autoRouteToggle: 'passed',
+    subagentToggle: 'passed',
+    saveFailureRollback: 'passed',
     portalPopover: 'passed',
     mutualExclusion: 'passed',
     dismissAndCleanup: 'passed',
     noDomSafe: 'passed',
+    quotaDisplayAndRefresh: 'passed',
   }, null, 2))
 } finally {
   if (root) root.unmount()

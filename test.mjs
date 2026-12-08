@@ -19,6 +19,7 @@ import {
 } from './engine.js'
 import { openWorkspaceStore, WORKSPACE_STORE_SPEC } from './workspace-store.js'
 import { classifyFailure, publicRunRecord } from './diagnostics.js'
+import { createQuotaReader, readCodexQuota, readGeminiQuota } from './quota.js'
 
 const LIVE = process.env.DSH_ROUTER_LIVE_TEST === '1'
 const mockGeminiModels = [{ id: 'gemini-3.8-flash', name: 'Mock Gemini', defaultEffort: 'low', efforts: ['low', 'high'] }]
@@ -119,7 +120,7 @@ try {
   assert.equal(classifyFailure({ ok: false, error: { message: 'Eligibility check failed' }, stderr: 'Post https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist: EOF' }).code, 'ELIGIBILITY_NETWORK')
 
   assert.equal(WORKSPACE_STORE_SPEC.layout, 'single')
-  assert.deepEqual(WORKSPACE_STORE_SPEC.compatibleVersions, [1, 2, 3])
+  assert.deepEqual(WORKSPACE_STORE_SPEC.compatibleVersions, [1, 2, 3, 4])
   assert.throws(() => WORKSPACE_STORE_SPEC.tables.workspaces.valueSchema.parse({ enabled: 'yes', updatedAt: 'bad' }))
 
   const records = new Map()
@@ -154,6 +155,7 @@ try {
     } = globalThis.__geminiRouterTestDeps`)
     .replace("import { openWorkspaceStore } from './workspace-store.js'", 'const { openWorkspaceStore } = globalThis.__geminiRouterTestDeps')
     .replace("import { classifyFailure, publicRunRecord } from './diagnostics.js'", 'const { classifyFailure, publicRunRecord } = globalThis.__geminiRouterTestDeps')
+    .replace(/import \{[\s\S]*?\} from '\.\/quota\.js'/, 'const { createQuotaReader, readCodexQuota, readGeminiQuota } = globalThis.__geminiRouterTestDeps')
   const realTools = process.env.DSH_TEST_DEFINE_TOOL
     ? await import(process.env.DSH_TEST_DEFINE_TOOL)
     : undefined
@@ -174,6 +176,9 @@ try {
     classifyFailure,
     publicRunRecord,
     openWorkspaceStore: async () => pluginStore,
+    createQuotaReader,
+    readCodexQuota,
+    readGeminiQuota,
   }
   const plugin = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 
@@ -247,6 +252,8 @@ try {
   assert.match(sections[0].text(), /complexity 仅是任务复杂度标注，不改变任何路由配置/)
   assert.doesNotMatch(sections[0].text(), /按任务类型路由/)
   assert.match(sections[0].text(), /资料索引、事实衔接、用户授权范围内的平台操作/)
+  assert.match(sections[0].text(), /同步版本与版本一致性核验/)
+  assert.match(sections[0].text(), /涉及同步版本或版本一致性处理时，由 DSH 主模型直接执行，不委派外部执行器/)
   assert.match(sections[0].text(), /默认轻量派发/)
 
   const orchestratorPreference = await setTool.execute({ model: 'gemini-pro-orchestrator' }, exec)

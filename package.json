@@ -1,7 +1,7 @@
 {
   "name": "dsh-agent-router",
-  "version": "0.7.4",
-  "description": "Workspace-aware Gemini/Codex dual-router for DeepSeek Harness with parallel delegation, diagnostics, and a Web panel.",
+  "version": "0.9.0",
+  "description": "Workspace-aware Gemini/Codex dual-router for DeepSeek Harness with opt-in subagent delegation, account quotas, parallel delegation, diagnostics, and a Web panel.",
   "license": "MIT",
   "type": "module",
   "main": "index.js",
@@ -33,6 +33,7 @@
     "engine.js",
     "workspace-store.js",
     "diagnostics.js",
+    "quota.js",
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
@@ -40,7 +41,7 @@
     "icon.svg"
   ],
   "scripts": {
-    "test": "node test-client.mjs && node test-panel.mjs && node test-catalog.mjs && node test-routing.mjs && node test.mjs",
+    "test": "node test-client.mjs && node test-panel.mjs && node test-catalog.mjs && node test-quota.mjs && node test-routing.mjs && node test-subagent.mjs && node test.mjs",
     "test:live": "node test-live.mjs"
   },
   "dependencies": {
